@@ -30,7 +30,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/openssl
-          key: openssl-3.4.0-${{ runner.os }}-${{ runner.arch }}
+          key: openssl-3.4.0-lib-${{ runner.os }}-${{ runner.arch }}
 
       - name: Build OpenSSL 3.4.0
         if: steps.cache-openssl.outputs.cache-hit != 'true'
@@ -38,16 +38,16 @@ jobs:
           wget -q https://github.com/openssl/openssl/releases/download/openssl-3.4.0/openssl-3.4.0.tar.gz
           tar xzf openssl-3.4.0.tar.gz
           cd openssl-3.4.0
-          ./Configure --prefix=$HOME/openssl --openssldir=$HOME/openssl/ssl
+          ./Configure --prefix=$HOME/openssl --openssldir=$HOME/openssl/ssl --libdir=lib \
+            '-Wl,-rpath,$(LIBRPATH)'
           make -j$(nproc)
           make install_sw
 
       - name: Configure OpenSSL environment
         run: |
           echo "$HOME/openssl/bin" >> $GITHUB_PATH
-          echo "LD_LIBRARY_PATH=$HOME/openssl/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
-          export LD_LIBRARY_PATH=$HOME/openssl/lib:$LD_LIBRARY_PATH
-          $HOME/openssl/bin/openssl version
+          echo "LD_LIBRARY_PATH=$HOME/openssl/lib:${LD_LIBRARY_PATH}" >> $GITHUB_ENV
+          LD_LIBRARY_PATH="$HOME/openssl/lib:${LD_LIBRARY_PATH}" "$HOME/openssl/bin/openssl" version
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -61,10 +61,11 @@ jobs:
 
       - name: Build release APKs
         run: |
+          export ANDROID_HOME="${ANDROID_SDK_ROOT}"
+          export PATH="$HOME/openssl/bin:$PATH"
+          export LD_LIBRARY_PATH="$HOME/openssl/lib:${LD_LIBRARY_PATH}"
           make clean
           make release
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
 
       - name: List APKs
         run: find . -name "*.apk" -exec ls -l {} \;
